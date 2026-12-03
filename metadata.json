@@ -1,0 +1,6 @@
+{
+  "name": "Lembar Belajar",
+  "description": "Ruang belajar pribadi yang tenang dan hangat untuk merangkum materi buku referensi, kartu hafalan aktif, dan latihan soal ujian.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
