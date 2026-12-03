@@ -1,13 +1,63 @@
 import 'dotenv/config';
 import express, { type Request, type Response } from 'express';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import {
+  executeWithModelFailover,
+  FREE_TIER_MODEL_POOL,
+} from './src/utils/modelFailover.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
-const MODEL_NAME = 'gemini-4-hydrogen';
+const COOLDOWN_STORE_PATH = path.join(
+  os.tmpdir(),
+  'lembar-belajar-model-cooldowns.json'
+);
+
+function getKeyFingerprint(): string {
+  const apiKey = process.env.GEMINI_API_KEY?.trim() ?? '';
+  if (!apiKey) return 'none';
+  return crypto.createHash('sha256').update(apiKey).digest('hex').slice(0, 12);
+}
+
+function loadCooldownState(): Record<string, number> {
+  try {
+    if (!fs.existsSync(COOLDOWN_STORE_PATH)) return {};
+    const parsed = JSON.parse(
+      fs.readFileSync(COOLDOWN_STORE_PATH, 'utf8')
+    ) as { keyHash?: string; cooldowns?: Record<string, number> };
+    if (parsed.keyHash !== getKeyFingerprint() || !parsed.cooldowns) {
+      return {};
+    }
+    const now = Date.now();
+    const active: Record<string, number> = {};
+    for (const [id, until] of Object.entries(parsed.cooldowns)) {
+      if (typeof until === 'number' && until > now) {
+        active[id] = until;
+      }
+    }
+    return active;
+  } catch {
+    return {};
+  }
+}
+
+function persistCooldownState(cooldowns: Record<string, number>): void {
+  try {
+    fs.writeFileSync(
+      COOLDOWN_STORE_PATH,
+      JSON.stringify({ keyHash: getKeyFingerprint(), cooldowns })
+    );
+  } catch {
+    // Ignore filesystem errors; in-memory cooldowns remain active
+  }
+}
+
+const modelCooldownUntil: Record<string, number> = loadCooldownState();
 
 const PEDAGOGY_SYSTEM_INSTRUCTION = `Kamu adalah teman belajar yang cerdas, hangat, sabar, dan suportif—ibarat sedang menjelaskan materi kuliah atau ujian sambil ngobrol santai minum kopi.
 
@@ -36,30 +86,142 @@ function getGeminiClient(): GoogleGenAI {
   });
 }
 
-function formatApiError(err: unknown): { status: number; message: string } {
+function formatApiError(err: unknown): {
+  status: number;
+  message: string;
+  code?: string;
+} {
   const raw = err instanceof Error ? err.message : String(err);
+  const errStatus =
+    typeof err === 'object' &&
+    err !== null &&
+    'status' in err &&
+    typeof (err as { status?: unknown }).status === 'number'
+      ? (err as { status: number }).status
+      : undefined;
+
   if (raw.includes('Kunci API Gemini belum terpasang')) {
-    return { status: 500, message: raw };
+    return { status: 500, message: raw, code: 'MISSING_API_KEY' };
   }
-  if (raw.includes('API_KEY_INVALID') || raw.includes('PERMISSION_DENIED')) {
+  if (
+    raw.includes('API_KEY_INVALID') ||
+    raw.includes('API key not valid') ||
+    raw.includes('PERMISSION_DENIED') ||
+    raw.includes('ACCESS_TOKEN_SCOPE_INSUFFICIENT') ||
+    errStatus === 403
+  ) {
+    // Use 401 instead of 403 so reverse proxies (nginx) do not intercept with HTML error pages
     return {
-      status: 403,
+      status: 401,
+      code: 'API_KEY_AUTH_ERROR',
       message:
-        'Kunci API Gemini belum valid atau belum diaktifkan. Cek lagi di panel Settings > Secrets ya.',
+        'Kunci API Gemini belum terpasang dengan benar atau belum valid. Silakan cek kunci di panel Settings > Secrets ya.',
     };
   }
-  if (raw.includes('RESOURCE_EXHAUSTED') || raw.includes('429')) {
+  if (
+    raw.includes('RESOURCE_EXHAUSTED') ||
+    raw.includes('429') ||
+    errStatus === 429
+  ) {
     return {
       status: 429,
+      code: 'QUOTA_EXHAUSTED',
       message:
-        'Kuota permintaan lagi padat sebentar. Tunggu beberapa detik lalu coba lagi ya.',
+        'Kuota pemanggilan gratis di semua model AI lagi penuh sementara. Tunggu sebentar lalu klik "Coba Lagi", atau pasang kunci API dengan penagihan aktif di Settings > Secrets.',
+    };
+  }
+  if (
+    raw.includes('UNAVAILABLE') ||
+    raw.includes('high demand') ||
+    raw.includes('MODEL_TIMEOUT') ||
+    errStatus === 503
+  ) {
+    // Use 500 instead of 503 so reverse proxies (nginx) do not replace JSON with warmup.html
+    return {
+      status: 500,
+      code: 'MODEL_UNAVAILABLE',
+      message:
+        'Server beberapa model AI lagi ramai bersamaan. Tunggu beberapa detik lalu klik "Coba Lagi" ya.',
+    };
+  }
+  if (raw.includes('NOT_FOUND') || errStatus === 404) {
+    return {
+      status: 500,
+      code: 'MODEL_NOT_FOUND',
+      message: 'Model AI sedang tidak tersedia. Coba ulangi sebentar lagi ya.',
+    };
+  }
+  if (errStatus === 400 || raw.includes('INVALID_ARGUMENT')) {
+    return {
+      status: 400,
+      code: 'INVALID_REQUEST',
+      message: 'Format permintaan perlu disesuaikan. Coba ringkas teks atau topikmu ya.',
     };
   }
   return {
     status: 500,
+    code: 'UPSTREAM_ERROR',
     message:
       'Maaf, lagi ada gangguan sebentar saat menyiapkan materi. Coba ulangi sekali lagi ya.',
   };
+}
+
+function logRouteError(route: string, err: unknown): { status: number; message: string } {
+  const { status, message, code } = formatApiError(err);
+  if (
+    code === 'QUOTA_EXHAUSTED' ||
+    code === 'MODEL_UNAVAILABLE' ||
+    code === 'MODEL_NOT_FOUND'
+  ) {
+    console.info(`[study-api] ${route} upstream ${code} (HTTP ${status})`);
+  } else {
+    console.error(`Error in ${route}:`, err);
+  }
+  return { status, message };
+}
+
+async function generateContentResilient(
+  ai: GoogleGenAI,
+  params: {
+    contents: unknown;
+    systemInstruction: string;
+    responseSchema: Record<string, unknown>;
+    requireMultimodalFile?: boolean;
+  }
+) {
+  const { value, modelUsed } = await executeWithModelFailover(
+    FREE_TIER_MODEL_POOL,
+    modelCooldownUntil,
+    async (candidate, abortSignal) => {
+      return await ai.models.generateContent({
+        model: candidate.id,
+        contents: params.contents as Parameters<
+          typeof ai.models.generateContent
+        >[0]['contents'],
+        config: {
+          abortSignal,
+          systemInstruction: params.systemInstruction,
+          responseMimeType: 'application/json',
+          responseSchema: params.responseSchema,
+          ...(candidate.supportsThinkingLow
+            ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+            : {}),
+        },
+      });
+    },
+    {
+      requireMultimodalFile: params.requireMultimodalFile,
+      onSwitch: (failedModel, kind) => {
+        persistCooldownState(modelCooldownUntil);
+        console.info(
+          `[model-failover] Switching from ${failedModel} (${kind}) to backup candidate`
+        );
+      },
+    }
+  );
+  persistCooldownState(modelCooldownUntil);
+  console.info(`[model-failover] Served via ${modelUsed}`);
+  return value;
 }
 
 function safeParseJson<T>(rawText: string | undefined, fallbackError: string): T {
@@ -252,15 +414,13 @@ async function startServer() {
       }
       parts.push({ text: promptLines });
 
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
+      const hasMultimodalFile = Boolean(fileBase64 && fileMimeType);
+
+      const response = await generateContentResilient(ai, {
         contents: { parts },
-        config: {
-          systemInstruction: PEDAGOGY_SYSTEM_INSTRUCTION,
-          responseMimeType: 'application/json',
-          responseSchema: studyPackageSchema,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        },
+        systemInstruction: PEDAGOGY_SYSTEM_INSTRUCTION,
+        responseSchema: studyPackageSchema,
+        requireMultimodalFile: hasMultimodalFile,
       });
 
       const generated = safeParseJson<Record<string, unknown>>(
@@ -274,8 +434,7 @@ async function startServer() {
         focus: cleanFocus || undefined,
       });
     } catch (err) {
-      console.error('Error in /api/study/generate:', err);
-      const { status, message } = formatApiError(err);
+      const { status, message } = logRouteError('/api/study/generate', err);
       res.status(status).json({ error: message });
     }
   });
@@ -307,28 +466,23 @@ async function startServer() {
         .filter(Boolean)
         .join('\n');
 
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
+      const response = await generateContentResilient(ai, {
         contents: prompt,
-        config: {
-          systemInstruction: PEDAGOGY_SYSTEM_INSTRUCTION,
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              analogyTitle: {
-                type: Type.STRING,
-                description: 'Judul singkat contoh sehari-hari (3-6 kata).',
-              },
-              analogyText: {
-                type: Type.STRING,
-                description:
-                  'Penjelasan analogi sehari-hari 2-4 kalimat dalam Bahasa Indonesia santai.',
-              },
+        systemInstruction: PEDAGOGY_SYSTEM_INSTRUCTION,
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            analogyTitle: {
+              type: Type.STRING,
+              description: 'Judul singkat contoh sehari-hari (3-6 kata).',
             },
-            required: ['analogyTitle', 'analogyText'],
+            analogyText: {
+              type: Type.STRING,
+              description:
+                'Penjelasan analogi sehari-hari 2-4 kalimat dalam Bahasa Indonesia santai.',
+            },
           },
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          required: ['analogyTitle', 'analogyText'],
         },
       });
 
@@ -338,8 +492,7 @@ async function startServer() {
       );
       res.json(data);
     } catch (err) {
-      console.error('Error in /api/study/analogy:', err);
-      const { status, message } = formatApiError(err);
+      const { status, message } = logRouteError('/api/study/analogy', err);
       res.status(status).json({ error: message });
     }
   });
@@ -369,24 +522,19 @@ async function startServer() {
         .filter(Boolean)
         .join('\n');
 
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
+      const response = await generateContentResilient(ai, {
         contents: prompt,
-        config: {
-          systemInstruction: PEDAGOGY_SYSTEM_INSTRUCTION,
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              simplifiedExplanation: {
-                type: Type.STRING,
-                description:
-                  'Penjelasan super sederhana dalam 2-4 kalimat hangat dan sangat mudah dicerna.',
-              },
+        systemInstruction: PEDAGOGY_SYSTEM_INSTRUCTION,
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            simplifiedExplanation: {
+              type: Type.STRING,
+              description:
+                'Penjelasan super sederhana dalam 2-4 kalimat hangat dan sangat mudah dicerna.',
             },
-            required: ['simplifiedExplanation'],
           },
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          required: ['simplifiedExplanation'],
         },
       });
 
@@ -396,8 +544,7 @@ async function startServer() {
       );
       res.json(data);
     } catch (err) {
-      console.error('Error in /api/study/simplify:', err);
-      const { status, message } = formatApiError(err);
+      const { status, message } = logRouteError('/api/study/simplify', err);
       res.status(status).json({ error: message });
     }
   });
@@ -427,28 +574,23 @@ async function startServer() {
         .filter(Boolean)
         .join('\n');
 
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
+      const response = await generateContentResilient(ai, {
         contents: prompt,
-        config: {
-          systemInstruction: PEDAGOGY_SYSTEM_INSTRUCTION,
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              isUnderstandingStrong: {
-                type: Type.BOOLEAN,
-                description: 'True jika inti konsepnya sudah tertangkap dengan baik.',
-              },
-              supportiveFeedback: {
-                type: Type.STRING,
-                description:
-                  'Tanggapan hangat dan suportif dalam 2-3 kalimat yang membahas jawaban pengguna secara spesifik.',
-              },
+        systemInstruction: PEDAGOGY_SYSTEM_INSTRUCTION,
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            isUnderstandingStrong: {
+              type: Type.BOOLEAN,
+              description: 'True jika inti konsepnya sudah tertangkap dengan baik.',
             },
-            required: ['isUnderstandingStrong', 'supportiveFeedback'],
+            supportiveFeedback: {
+              type: Type.STRING,
+              description:
+                'Tanggapan hangat dan suportif dalam 2-3 kalimat yang membahas jawaban pengguna secara spesifik.',
+            },
           },
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          required: ['isUnderstandingStrong', 'supportiveFeedback'],
         },
       });
 
@@ -458,8 +600,7 @@ async function startServer() {
       }>(response.text, 'Gagal mengevaluasi jawaban.');
       res.json(data);
     } catch (err) {
-      console.error('Error in /api/study/evaluate-short:', err);
-      const { status, message } = formatApiError(err);
+      const { status, message } = logRouteError('/api/study/evaluate-short', err);
       res.status(status).json({ error: message });
     }
   });

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { BookOpen, Layers, PenTool } from 'lucide-react';
+import { BookOpen, Layers, Pause, PenTool, Play } from 'lucide-react';
 import type {
   NoteAttachment,
   StudyPackage,
@@ -12,7 +12,9 @@ import {
   getDefaultAutostartProfile,
   parseStudyProfile,
 } from './utils/studyLogic';
+import { postStudyApi } from './utils/apiClient';
 import { SAMPLE_STUDY_PACKAGE } from './data/sampleLesson';
+import { AmbientBlushBackdrop } from './components/AmbientBlushBackdrop';
 import { OnboardingCard } from './components/OnboardingCard';
 import { HeaderBar } from './components/HeaderBar';
 import { StudyInputPanel } from './components/StudyInputPanel';
@@ -24,7 +26,7 @@ import { EncouragementModal } from './components/EncouragementModal';
 
 const PROFILE_STORAGE_KEY = 'lembar_belajar_profile_v1';
 const NOTE_STORAGE_KEY = 'lembar_belajar_note_v1';
-const EASE_EDITORIAL = [0.22, 1, 0.36, 1] as const;
+const EASE_CALM = [0.22, 1, 0.36, 1] as const;
 
 export default function App() {
   const [profile, setProfile] = useState<UserStudyProfile | null>(() => {
@@ -52,6 +54,7 @@ export default function App() {
       : DEFAULT_ENCOURAGEMENT_NOTE;
   });
   const [isNoteModalOpen, setIsNoteModalOpen] = useState(false);
+  const [isAmbientPaused, setIsAmbientPaused] = useState(false);
 
   const [activeTab, setActiveTab] = useState<StudyTab>('materi');
   const [studyPackage, setStudyPackage] = useState<StudyPackage | null>(null);
@@ -59,6 +62,12 @@ export default function App() {
   const [isLoading, setIsLoading] = useState(false);
   const [loadingTopic, setLoadingTopic] = useState('');
   const [apiError, setApiError] = useState<string | null>(null);
+  const [lastPayload, setLastPayload] = useState<{
+    topic: string;
+    focus?: string;
+    notesText?: string;
+    attachment?: NoteAttachment | null;
+  } | null>(null);
 
   useEffect(() => {
     if (profile) {
@@ -82,29 +91,24 @@ export default function App() {
     notesText?: string;
     attachment?: NoteAttachment | null;
   }) => {
+    setLastPayload(payload);
     setIsLoading(true);
     setApiError(null);
     setLoadingTopic(payload.topic || payload.attachment?.fileName || '');
 
     try {
-      const res = await fetch('/api/study/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          topic: payload.topic,
-          focus: payload.focus,
-          notesText: payload.notesText,
-          fileBase64: payload.attachment?.base64Data,
-          fileMimeType: payload.attachment?.mimeType,
-          fileName: payload.attachment?.fileName,
-        }),
+      const data = await postStudyApi<StudyPackage>('/api/study/generate', {
+        topic: payload.topic,
+        focus: payload.focus,
+        notesText: payload.notesText,
+        fileBase64: payload.attachment?.base64Data,
+        fileMimeType: payload.attachment?.mimeType,
+        fileName: payload.attachment?.fileName,
       });
 
-      const data = (await res.json()) as StudyPackage & { error?: string };
-      if (!res.ok || !data.title || !Array.isArray(data.sections)) {
+      if (!data.title || !Array.isArray(data.sections)) {
         throw new Error(
-          data.error ||
-            'Maaf, materi belum berhasil dirangkum. Coba ulangi sebentar lagi ya.'
+          'Maaf, materi belum berhasil dirangkum. Coba ulangi sebentar lagi ya.'
         );
       }
 
@@ -131,185 +135,257 @@ export default function App() {
 
   if (!profile || isEditingProfile) {
     return (
-      <OnboardingCard
-        initialProfile={profile}
-        onSave={handleSaveProfile}
-        onCancel={profile ? () => setIsEditingProfile(false) : undefined}
-      />
+      <div data-ambient-paused={isAmbientPaused ? 'true' : 'false'}>
+        <AmbientBlushBackdrop />
+        <OnboardingCard
+          initialProfile={profile}
+          onSave={handleSaveProfile}
+          onCancel={profile ? () => setIsEditingProfile(false) : undefined}
+        />
+      </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] text-[#2C2A29] flex flex-col">
-      <HeaderBar
-        profile={profile}
-        onEditProfile={() => setIsEditingProfile(true)}
-        onOpenNoteModal={() => setIsNoteModalOpen(true)}
-      />
+    <div
+      data-ambient-paused={isAmbientPaused ? 'true' : 'false'}
+      className="relative min-h-screen bg-[#FDF7F8] text-[#2E2327] flex flex-col"
+    >
+      <AmbientBlushBackdrop />
 
-      <main className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-8">
-        <StudyInputPanel
-          isLoading={isLoading}
-          onGenerate={handleGenerateStudy}
-          onLoadSamplePreview={handleLoadSamplePreview}
-          hasActiveLesson={Boolean(studyPackage)}
+      <a href="#main-content" className="skip-link">
+        Lewati ke konten utama
+      </a>
+
+      <div className="relative z-10 flex-1 flex flex-col">
+        <HeaderBar
+          profile={profile}
+          onEditProfile={() => setIsEditingProfile(true)}
+          onOpenNoteModal={() => setIsNoteModalOpen(true)}
         />
 
-        {/* Error Banner */}
-        <AnimatePresence initial={false}>
-          {apiError && (
-            <motion.div
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 6 }}
-              transition={{ duration: 0.25, ease: EASE_EDITORIAL }}
-              role="alert"
-              className="bg-[#F3EFEA] border border-[#C86D51]/50 rounded-xl p-5 text-sm text-[#2C2A29]"
-            >
-              <p className="font-medium text-[#C86D51]">
-                Sebentar, ada kendala kecil:
-              </p>
-              <p className="mt-1 leading-relaxed">{apiError}</p>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-8 focus:outline-none"
+        >
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.65, ease: EASE_CALM }}
+          >
+            <StudyInputPanel
+              isLoading={isLoading}
+              onGenerate={handleGenerateStudy}
+              onLoadSamplePreview={handleLoadSamplePreview}
+              hasActiveLesson={Boolean(studyPackage)}
+            />
+          </motion.div>
 
-        {/* Loading or Active Study Workspace */}
-        <AnimatePresence mode="wait">
-          {isLoading ? (
-            <StudyLoadingState key="loading-state" topic={loadingTopic} />
-          ) : studyPackage ? (
-            <motion.div
-              key={lessonKey}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 6 }}
-              transition={{ duration: 0.32, ease: EASE_EDITORIAL }}
-              className="space-y-6"
-            >
-              {/* Three-Tab Navigation */}
-              <div
-                role="tablist"
-                aria-label="Mode belajar"
-                className="flex items-center gap-1 sm:gap-2 border-b border-[#E5DFD5] overflow-x-auto"
+          {/* Error Banner */}
+          <AnimatePresence initial={false}>
+            {apiError && (
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 8 }}
+                transition={{ duration: 0.45, ease: EASE_CALM }}
+                role="alert"
+                className="bg-[#F8ECEF] border border-[#C97A7E]/60 rounded-xl p-6 text-sm text-[#2E2327]"
               >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === 'materi'}
-                  onClick={() => setActiveTab('materi')}
-                  className={`inline-flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors duration-200 cursor-pointer whitespace-nowrap shrink-0 ${
-                    activeTab === 'materi'
-                      ? 'border-[#4A6B5D] text-[#2C2A29]'
-                      : 'border-transparent text-[#6E6A63] hover:text-[#2C2A29]'
-                  }`}
-                >
-                  <BookOpen className="w-4 h-4" aria-hidden="true" />
-                  <span>Materi &amp; Ringkasan</span>
-                </button>
-
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === 'flashcards'}
-                  onClick={() => setActiveTab('flashcards')}
-                  className={`inline-flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors duration-200 cursor-pointer whitespace-nowrap shrink-0 ${
-                    activeTab === 'flashcards'
-                      ? 'border-[#4A6B5D] text-[#2C2A29]'
-                      : 'border-transparent text-[#6E6A63] hover:text-[#2C2A29]'
-                  }`}
-                >
-                  <Layers className="w-4 h-4" aria-hidden="true" />
-                  <span>Kartu Hafalan ({studyPackage.flashcards.length})</span>
-                </button>
-
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === 'quiz'}
-                  onClick={() => setActiveTab('quiz')}
-                  className={`inline-flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors duration-200 cursor-pointer whitespace-nowrap shrink-0 ${
-                    activeTab === 'quiz'
-                      ? 'border-[#4A6B5D] text-[#2C2A29]'
-                      : 'border-transparent text-[#6E6A63] hover:text-[#2C2A29]'
-                  }`}
-                >
-                  <PenTool className="w-4 h-4" aria-hidden="true" />
-                  <span>Latihan Soal ({studyPackage.quiz.length})</span>
-                </button>
-              </div>
-
-              {/* Tab Panels with Crossfade + 6px Vertical Settle (320ms) */}
-              <AnimatePresence mode="wait">
-                {activeTab === 'materi' && (
-                  <motion.div
-                    key="tab-materi"
-                    role="tabpanel"
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 6 }}
-                    transition={{ duration: 0.32, ease: EASE_EDITORIAL }}
-                  >
-                    <LessonSummaryTab studyPackage={studyPackage} />
-                  </motion.div>
+                <p className="font-medium text-[#A14D63]">
+                  Sebentar, ada kendala kecil:
+                </p>
+                <p className="mt-1 leading-relaxed">{apiError}</p>
+                {lastPayload && !isLoading && (
+                  <div className="mt-4">
+                    <button
+                      type="button"
+                      onClick={() => handleGenerateStudy(lastPayload)}
+                      className="btn-editorial inline-flex items-center justify-center gap-2 bg-[#FFFBFB] hover:bg-[#FDF7F8] border border-[#EAD8DD] text-xs font-medium text-[#2E2327] min-h-[44px] px-4 py-2.5 rounded-lg cursor-pointer"
+                    >
+                      <span>Coba Lagi</span>
+                    </button>
+                  </div>
                 )}
+              </motion.div>
+            )}
+          </AnimatePresence>
 
-                {activeTab === 'flashcards' && (
-                  <motion.div
-                    key="tab-flashcards"
-                    role="tabpanel"
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 6 }}
-                    transition={{ duration: 0.32, ease: EASE_EDITORIAL }}
+          {/* Loading or Active Study Workspace */}
+          <AnimatePresence mode="wait">
+            {isLoading ? (
+              <StudyLoadingState key="loading-state" topic={loadingTopic} />
+            ) : studyPackage ? (
+              <motion.div
+                key={lessonKey}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 8 }}
+                transition={{ duration: 0.6, ease: EASE_CALM }}
+                className="space-y-6"
+              >
+                {/* Three-Tab Navigation */}
+                <div
+                  role="tablist"
+                  aria-label="Mode belajar"
+                  className="flex items-center gap-1 sm:gap-2 border-b border-[#EAD8DD] overflow-x-auto"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'materi'}
+                    onClick={() => setActiveTab('materi')}
+                    className={`btn-editorial inline-flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 cursor-pointer whitespace-nowrap shrink-0 ${
+                      activeTab === 'materi'
+                        ? 'border-[#B85D74] text-[#2E2327]'
+                        : 'border-transparent text-[#6E5B61] hover:text-[#2E2327]'
+                    }`}
                   >
-                    <FlashcardsTab
-                      cards={studyPackage.flashcards}
-                      lessonKey={lessonKey}
-                    />
-                  </motion.div>
-                )}
+                    <BookOpen className="w-4 h-4" aria-hidden="true" />
+                    <span>Materi &amp; Ringkasan</span>
+                  </button>
 
-                {activeTab === 'quiz' && (
-                  <motion.div
-                    key="tab-quiz"
-                    role="tabpanel"
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 6 }}
-                    transition={{ duration: 0.32, ease: EASE_EDITORIAL }}
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'flashcards'}
+                    onClick={() => setActiveTab('flashcards')}
+                    className={`btn-editorial inline-flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 cursor-pointer whitespace-nowrap shrink-0 ${
+                      activeTab === 'flashcards'
+                        ? 'border-[#B85D74] text-[#2E2327]'
+                        : 'border-transparent text-[#6E5B61] hover:text-[#2E2327]'
+                    }`}
                   >
-                    <PracticeQuizTab
-                      topic={studyPackage.title || studyPackage.topic}
-                      questions={studyPackage.quiz}
-                      lessonKey={lessonKey}
-                    />
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </motion.div>
-          ) : (
-            /* Quiet Empty State before a topic is chosen */
-            <motion.div
-              key="empty-state"
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 6 }}
-              transition={{ duration: 0.32, ease: EASE_EDITORIAL }}
-              className="border border-dashed border-[#E5DFD5] rounded-xl p-8 sm:p-10 text-center space-y-3"
-            >
-              <h3 className="font-serif text-xl text-[#2C2A29]">
-                Meja belajarmu siap menemani
-              </h3>
-              <p className="text-sm text-[#6E6A63] max-w-md mx-auto leading-relaxed">
-                Ketik judul buku atau bab apa pun di atas untuk mulai membaca
-                ringkasan yang gampang dicerna, berlatih kartu hafalan, dan
-                mengerjakan latihan soal.
-              </p>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </main>
+                    <Layers className="w-4 h-4" aria-hidden="true" />
+                    <span>Kartu Hafalan ({studyPackage.flashcards.length})</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'quiz'}
+                    onClick={() => setActiveTab('quiz')}
+                    className={`btn-editorial inline-flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 cursor-pointer whitespace-nowrap shrink-0 ${
+                      activeTab === 'quiz'
+                        ? 'border-[#B85D74] text-[#2E2327]'
+                        : 'border-transparent text-[#6E5B61] hover:text-[#2E2327]'
+                    }`}
+                  >
+                    <PenTool className="w-4 h-4" aria-hidden="true" />
+                    <span>Latihan Soal ({studyPackage.quiz.length})</span>
+                  </button>
+                </div>
+
+                {/* Tab Panels with Unhurried Crossfade + Settle */}
+                <AnimatePresence mode="wait">
+                  {activeTab === 'materi' && (
+                    <motion.div
+                      key="tab-materi"
+                      role="tabpanel"
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 6 }}
+                      transition={{ duration: 0.52, ease: EASE_CALM }}
+                    >
+                      <LessonSummaryTab studyPackage={studyPackage} />
+                    </motion.div>
+                  )}
+
+                  {activeTab === 'flashcards' && (
+                    <motion.div
+                      key="tab-flashcards"
+                      role="tabpanel"
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 6 }}
+                      transition={{ duration: 0.52, ease: EASE_CALM }}
+                    >
+                      <FlashcardsTab
+                        cards={studyPackage.flashcards}
+                        lessonKey={lessonKey}
+                      />
+                    </motion.div>
+                  )}
+
+                  {activeTab === 'quiz' && (
+                    <motion.div
+                      key="tab-quiz"
+                      role="tabpanel"
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 6 }}
+                      transition={{ duration: 0.52, ease: EASE_CALM }}
+                    >
+                      <PracticeQuizTab
+                        topic={studyPackage.title || studyPackage.topic}
+                        questions={studyPackage.quiz}
+                        lessonKey={lessonKey}
+                      />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </motion.div>
+            ) : (
+              /* Quiet Empty State with Gentle Swaying Rose Bookmark Motif */
+              <motion.div
+                key="empty-state"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 6 }}
+                transition={{ duration: 0.65, ease: EASE_CALM }}
+                className="border border-dashed border-[#EAD8DD] bg-[#FFFBFB]/75 rounded-xl p-8 sm:p-10 text-center space-y-3"
+              >
+                <div className="flex justify-center pb-1" aria-hidden="true">
+                  <svg
+                    viewBox="0 0 64 64"
+                    className="animate-slow-sway w-11 h-11 text-[#B85D74]"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M32 52V24" />
+                    <path d="M32 36c-7 0-12-4.5-12-10.5 6 0 11 4.2 12 10.5Z" fill="#F8ECEF" />
+                    <path d="M32 31c7 0 12-4.5 12-10.5-6 0-11 4.2-12 10.5Z" fill="#F8ECEF" />
+                    <path d="M32 24c-5.5 0-9-4.5-9-9.5 4.2 1.2 7 3.8 9 7.2 2-3.4 4.8-6 9-7.2 0 5-3.5 9.5-9 9.5Z" fill="#F3D9E0" />
+                  </svg>
+                </div>
+                <h3 className="font-serif text-xl text-[#2E2327]">
+                  Meja belajarmu siap menemani
+                </h3>
+                <p className="text-sm text-[#6E5B61] max-w-md mx-auto leading-relaxed">
+                  Ketik judul buku atau bab apa pun di atas untuk mulai membaca
+                  ringkasan yang gampang dicerna, berlatih kartu hafalan, dan
+                  mengerjakan latihan soal.
+                </p>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </main>
+
+        <footer className="max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 pb-6 pt-2 flex items-center justify-end">
+          <button
+            type="button"
+            onClick={() => setIsAmbientPaused((prev) => !prev)}
+            aria-pressed={isAmbientPaused}
+            className="btn-editorial inline-flex items-center gap-1.5 text-xs text-[#6E5B61] hover:text-[#2E2327] min-h-[40px] px-3 py-1.5 rounded-lg cursor-pointer"
+          >
+            {isAmbientPaused ? (
+              <>
+                <Play className="w-3.5 h-3.5 text-[#B85D74]" aria-hidden="true" />
+                <span>Nyalakan animasi lembut</span>
+              </>
+            ) : (
+              <>
+                <Pause className="w-3.5 h-3.5 text-[#B85D74]" aria-hidden="true" />
+                <span>Jeda animasi latar</span>
+              </>
+            )}
+          </button>
+        </footer>
+      </div>
 
       <EncouragementModal
         isOpen={isNoteModalOpen}

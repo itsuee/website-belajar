@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { CheckCircle2, HelpCircle, MessageCircle, Send } from 'lucide-react';
 import type { QuizQuestion } from '../types/study';
+import { postStudyApi } from '../utils/apiClient';
 
 interface PracticeQuizTabProps {
   topic: string;
@@ -15,7 +16,7 @@ interface ShortFeedback {
   supportiveFeedback: string;
 }
 
-const EASE_EDITORIAL = [0.22, 1, 0.36, 1] as const;
+const EASE_CALM = [0.22, 1, 0.36, 1] as const;
 
 export function PracticeQuizTab({
   topic,
@@ -74,25 +75,17 @@ export function PracticeQuizTab({
     });
 
     try {
-      const res = await fetch('/api/study/evaluate-short', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          topic,
-          question: q.question,
-          sampleAnswer: q.sampleAnswer,
-          userAnswer: draft,
-        }),
-      });
-      const data = (await res.json()) as {
+      const data = await postStudyApi<{
         isUnderstandingStrong?: boolean;
         supportiveFeedback?: string;
-        error?: string;
-      };
-      if (!res.ok || !data.supportiveFeedback) {
-        throw new Error(
-          data.error || 'Belum bisa memeriksa jawabanmu saat ini.'
-        );
+      }>('/api/study/evaluate-short', {
+        topic,
+        question: q.question,
+        sampleAnswer: q.sampleAnswer,
+        userAnswer: draft,
+      });
+      if (!data.supportiveFeedback) {
+        throw new Error('Belum bisa memeriksa jawabanmu saat ini.');
       }
 
       setShortFeedbacks((prev) => ({
@@ -130,24 +123,17 @@ export function PracticeQuizTab({
         : q.sampleAnswer;
 
     try {
-      const res = await fetch('/api/study/simplify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const data = await postStudyApi<{ simplifiedExplanation?: string }>(
+        '/api/study/simplify',
+        {
           topic,
           question: q.question,
           correctAnswer: correctAnswerText,
           previousExplanation: simplifiedMap[q.id] ?? q.explanation,
-        }),
-      });
-      const data = (await res.json()) as {
-        simplifiedExplanation?: string;
-        error?: string;
-      };
-      if (!res.ok || !data.simplifiedExplanation) {
-        throw new Error(
-          data.error || 'Belum bisa menyederhanakan penjelasan saat ini.'
-        );
+        }
+      );
+      if (!data.simplifiedExplanation) {
+        throw new Error('Belum bisa menyederhanakan penjelasan saat ini.');
       }
       setSimplifiedMap((prev) => ({
         ...prev,
@@ -183,17 +169,17 @@ export function PracticeQuizTab({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E5DFD5]">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#EAD8DD]">
         <div>
-          <h2 className="font-serif text-xl sm:text-2xl font-medium text-[#2C2A29]">
+          <h2 className="font-serif text-xl sm:text-2xl font-medium text-[#2E2327]">
             Latihan Soal Santai
           </h2>
-          <p className="text-sm text-[#6E6A63] mt-0.5">
+          <p className="text-sm text-[#6E5B61] mt-0.5">
             Tidak apa-apa kalau salah—yang penting tahu alasan di baliknya.
           </p>
         </div>
-        <div className="text-xs sm:text-sm text-[#6E6A63] tabular-nums">
-          Terjawab: <strong className="text-[#2C2A29]">{totalAnswered}</strong>/
+        <div className="text-xs sm:text-sm text-[#6E5B61] tabular-nums">
+          Terjawab: <strong className="text-[#2E2327]">{totalAnswered}</strong>/
           {questions.length}
           {answeredMcqCount > 0 && (
             <span>
@@ -222,16 +208,16 @@ export function PracticeQuizTab({
           return (
             <section
               key={q.id}
-              className="bg-[#F3EFEA] border border-[#E5DFD5] rounded-xl p-5 sm:p-6 space-y-4"
+              className="bg-[#F8ECEF] border border-[#EAD8DD] rounded-xl p-6 space-y-4"
             >
               <div className="flex items-start justify-between gap-3">
-                <span className="text-xs font-medium text-[#6E6A63] tabular-nums">
+                <span className="text-xs font-medium text-[#6E5B61] tabular-nums">
                   Soal {idx + 1} ·{' '}
                   {q.type === 'mcq' ? 'Pilihan Ganda' : 'Konsep Singkat'}
                 </span>
               </div>
 
-              <h3 className="text-[15.5px] sm:text-base font-medium text-[#2C2A29] leading-relaxed">
+              <h3 className="text-[15.5px] sm:text-base font-medium text-[#2E2327] leading-relaxed">
                 {q.question}
               </h3>
 
@@ -243,17 +229,17 @@ export function PracticeQuizTab({
                     const isCorrectOption = optIdx === q.correctIndex;
 
                     let optionStyle =
-                      'bg-[#FAF8F5] border-[#E5DFD5] text-[#2C2A29] hover:border-[#4A6B5D]/60';
+                      'bg-[#FFFBFB] border-[#EAD8DD] text-[#2E2327] hover:border-[#B85D74]/60';
                     if (hasMcqAnswered) {
                       if (isCorrectOption) {
                         optionStyle =
-                          'bg-[#4A6B5D]/12 border-[#4A6B5D] text-[#2C2A29]';
+                          'bg-[#4F7365]/12 border-[#4F7365] text-[#2E2327]';
                       } else if (isSelected && !isCorrectOption) {
                         optionStyle =
-                          'bg-[#C86D51]/12 border-[#C86D51] text-[#2C2A29]';
+                          'bg-[#C97A7E]/15 border-[#C97A7E] text-[#2E2327]';
                       } else {
                         optionStyle =
-                          'bg-[#FAF8F5]/60 border-[#E5DFD5] text-[#6E6A63]';
+                          'bg-[#FFFBFB]/60 border-[#EAD8DD] text-[#6E5B61]';
                       }
                     }
 
@@ -262,15 +248,15 @@ export function PracticeQuizTab({
                         key={optIdx}
                         type="button"
                         onClick={() => handleSelectMcq(q.id, optIdx)}
-                        className={`w-full text-left flex items-start gap-3 border rounded-lg px-4 py-3 text-sm transition-colors duration-200 cursor-pointer ${optionStyle}`}
+                        className={`btn-editorial w-full text-left flex items-start gap-3 border rounded-lg min-h-[44px] px-4 py-3 text-sm cursor-pointer ${optionStyle}`}
                       >
-                        <span className="font-mono text-xs font-semibold mt-0.5 text-[#6E6A63] shrink-0">
+                        <span className="font-mono text-xs font-semibold mt-0.5 text-[#6E5B61] shrink-0">
                           {String.fromCharCode(65 + optIdx)}.
                         </span>
                         <span className="leading-relaxed flex-1">{opt}</span>
                         {hasMcqAnswered && isCorrectOption && (
                           <CheckCircle2
-                            className="w-4 h-4 text-[#4A6B5D] shrink-0 mt-0.5"
+                            className="w-4 h-4 text-[#4F7365] shrink-0 mt-0.5"
                             aria-label="Pilihan tepat"
                           />
                         )}
@@ -293,11 +279,11 @@ export function PracticeQuizTab({
                       }))
                     }
                     placeholder="Tulis pemahamanmu dengan bahasamu sendiri di sini..."
-                    className="w-full bg-[#FAF8F5] border border-[#E5DFD5] rounded-lg px-4 py-3 text-sm text-[#2C2A29] placeholder:text-[#6E6A63]/70 focus:outline-none focus:border-[#4A6B5D] transition-colors duration-200"
+                    className="w-full bg-[#FFFBFB] border border-[#EAD8DD] rounded-lg px-4 py-3 text-sm text-[#2E2327] placeholder:text-[#6E5B61]/70 focus:border-[#B85D74] transition-colors duration-250"
                   />
 
                   {shortErrors[q.id] && (
-                    <p role="alert" className="text-xs text-[#C86D51]">
+                    <p role="alert" className="text-xs text-[#A14D63]">
                       {shortErrors[q.id]}
                     </p>
                   )}
@@ -307,7 +293,7 @@ export function PracticeQuizTab({
                       type="button"
                       onClick={() => handleSubmitShort(q)}
                       disabled={evaluatingId === q.id}
-                      className="inline-flex items-center gap-2 bg-[#4A6B5D] hover:bg-[#3F5C50] disabled:opacity-60 text-[#FAF8F5] text-xs sm:text-sm font-medium px-4 py-2.5 rounded-lg transition-colors duration-200 cursor-pointer whitespace-nowrap"
+                      className="btn-editorial w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#B85D74] hover:bg-[#A14D63] disabled:opacity-60 text-[#FDF7F8] text-xs sm:text-sm font-medium min-h-[44px] px-5 py-2.5 rounded-lg cursor-pointer whitespace-nowrap"
                     >
                       <Send className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>
@@ -327,19 +313,19 @@ export function PracticeQuizTab({
                     initial={{ opacity: 0, height: 0 }}
                     animate={{ opacity: 1, height: 'auto' }}
                     exit={{ opacity: 0, height: 0 }}
-                    transition={{ duration: 0.3, ease: EASE_EDITORIAL }}
+                    transition={{ duration: 0.52, ease: EASE_CALM }}
                     className="overflow-hidden"
                   >
                     <div className="pt-2 space-y-3">
                       <div
-                        className={`bg-[#FAF8F5] border rounded-xl p-4 sm:p-5 space-y-2.5 ${
+                        className={`bg-[#FFFBFB] border rounded-xl p-6 space-y-2.5 ${
                           q.type === 'mcq'
                             ? isMcqCorrect
-                              ? 'border-[#4A6B5D]/45'
-                              : 'border-[#C86D51]/45'
+                              ? 'border-[#4F7365]/45'
+                              : 'border-[#C97A7E]/55'
                             : shortFeedback?.isUnderstandingStrong
-                            ? 'border-[#4A6B5D]/45'
-                            : 'border-[#C86D51]/45'
+                            ? 'border-[#4F7365]/45'
+                            : 'border-[#C97A7E]/55'
                         }`}
                       >
                         {q.type === 'mcq' ? (
@@ -347,20 +333,20 @@ export function PracticeQuizTab({
                             {isMcqCorrect ? (
                               <>
                                 <CheckCircle2
-                                  className="w-4 h-4 text-[#4A6B5D]"
+                                  className="w-4 h-4 text-[#4F7365]"
                                   aria-hidden="true"
                                 />
-                                <span className="text-[#4A6B5D]">
+                                <span className="text-[#4F7365]">
                                   Tepat sekali!
                                 </span>
                               </>
                             ) : (
                               <>
                                 <HelpCircle
-                                  className="w-4 h-4 text-[#C86D51]"
+                                  className="w-4 h-4 text-[#A14D63]"
                                   aria-hidden="true"
                                 />
-                                <span className="text-[#C86D51]">
+                                <span className="text-[#A14D63]">
                                   Belum pas, tapi tidak apa-apa—yuk lihat alasannya:
                                 </span>
                               </>
@@ -368,7 +354,13 @@ export function PracticeQuizTab({
                           </div>
                         ) : (
                           <div className="space-y-1.5">
-                            <div className="flex items-center gap-2 text-xs font-semibold text-[#4A6B5D]">
+                            <div
+                              className={`flex items-center gap-2 text-xs font-semibold ${
+                                shortFeedback?.isUnderstandingStrong
+                                  ? 'text-[#4F7365]'
+                                  : 'text-[#B85D74]'
+                              }`}
+                            >
                               <MessageCircle
                                 className="w-4 h-4"
                                 aria-hidden="true"
@@ -379,19 +371,19 @@ export function PracticeQuizTab({
                                   : 'Langkah bagus, yuk kita lengkapi bareng:'}
                               </span>
                             </div>
-                            <p className="text-sm text-[#2C2A29] leading-relaxed">
+                            <p className="text-sm text-[#2E2327] leading-relaxed">
                               {shortFeedback?.supportiveFeedback}
                             </p>
                           </div>
                         )}
 
-                        <p className="text-sm leading-relaxed text-[#2C2A29]">
+                        <p className="text-sm leading-relaxed text-[#2E2327]">
                           {q.explanation}
                         </p>
 
                         {q.type === 'short' && q.sampleAnswer && (
-                          <p className="text-xs text-[#6E6A63] pt-1">
-                            <span className="font-medium text-[#2C2A29]">
+                          <p className="text-xs text-[#6E5B61] pt-1">
+                            <span className="font-medium text-[#2E2327]">
                               Gambaran jawaban ringkas:{' '}
                             </span>
                             {q.sampleAnswer}
@@ -403,7 +395,7 @@ export function PracticeQuizTab({
                             type="button"
                             onClick={() => handleSimplify(q)}
                             disabled={isSimplifying}
-                            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#4A6B5D] hover:text-[#3A564A] underline underline-offset-4 decoration-[#4A6B5D]/40 transition-colors duration-200 cursor-pointer disabled:opacity-60"
+                            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#B85D74] hover:text-[#A14D63] underline underline-offset-4 decoration-[#B85D74]/40 transition-colors duration-250 cursor-pointer disabled:opacity-60"
                           >
                             <span>
                               {isSimplifying
@@ -414,7 +406,7 @@ export function PracticeQuizTab({
                         </div>
 
                         {simplifyErrors[q.id] && (
-                          <p role="alert" className="text-xs text-[#C86D51]">
+                          <p role="alert" className="text-xs text-[#A14D63]">
                             {simplifyErrors[q.id]}
                           </p>
                         )}
@@ -426,13 +418,13 @@ export function PracticeQuizTab({
                               animate={{ opacity: 1, height: 'auto' }}
                               exit={{ opacity: 0, height: 0 }}
                               transition={{
-                                duration: 0.3,
-                                ease: EASE_EDITORIAL,
+                                duration: 0.52,
+                                ease: EASE_CALM,
                               }}
                               className="overflow-hidden"
                             >
-                              <div className="mt-2 bg-[#F3EFEA] border border-[#E5DFD5] rounded-lg p-3.5 text-sm text-[#2C2A29] leading-relaxed">
-                                <p className="text-xs font-semibold text-[#4A6B5D] mb-1">
+                              <div className="mt-3 pt-3 border-t border-[#EAD8DD] text-sm text-[#2E2327] leading-relaxed">
+                                <p className="text-xs font-semibold text-[#B85D74] mb-1">
                                   Versi paling simpelnya:
                                 </p>
                                 <p>{simplified}</p>

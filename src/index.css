@@ -3,31 +3,86 @@
 @theme {
   --font-serif: "Newsreader", Georgia, Cambria, "Times New Roman", serif;
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-  --color-paper: #FAF8F5;
-  --color-ivory: #F3EFEA;
-  --color-hairline: #E5DFD5;
-  --color-ink: #2C2A29;
-  --color-muted: #6E6A63;
-  --color-sage: #4A6B5D;
-  --color-terracotta: #C86D51;
+  --color-paper: #FDF7F8;
+  --color-ivory: #F8ECEF;
+  --color-hairline: #EAD8DD;
+  --color-ink: #2E2327;
+  --color-muted: #6E5B61;
+  --color-rose: #B85D74;
+  --color-peony: #C97A7E;
+  --color-sage: #4F7365;
+}
+
+:root {
+  --ease-ui: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: #FAF8F5;
-    color: #2C2A29;
+    background-color: #FDF7F8;
+    color: #2E2327;
     scroll-behavior: smooth;
   }
 
   h1, h2, h3, .font-editorial {
     font-family: var(--font-serif);
   }
+
+  :where(a, button, input, textarea, select, [tabindex]):focus-visible {
+    outline: 2px solid #B85D74;
+    outline-offset: 2px;
+  }
+
+  main :where(a, button, input, textarea, select) {
+    scroll-margin-top: 84px;
+  }
 }
 
-/* 3D Flashcard Flip Utilities */
+/* Accessible skip link */
+.skip-link {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 100;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background-color: #2E2327;
+  color: #FDF7F8;
+  font-size: 13px;
+  font-weight: 500;
+  transform: translateY(-160%);
+  transition: transform 220ms var(--ease-ui);
+}
+
+.skip-link:focus {
+  transform: translateY(0);
+}
+
+/* Unhurried, cushioned hover & press interaction */
+.btn-editorial {
+  transition:
+    transform 280ms var(--ease-ui),
+    background-color 260ms var(--ease-ui),
+    border-color 260ms var(--ease-ui),
+    color 260ms var(--ease-ui);
+}
+
+@media (hover: hover) {
+  .btn-editorial:not(:disabled):hover {
+    transform: translateY(-1.5px);
+  }
+}
+
+.btn-editorial:not(:disabled):active {
+  transform: translateY(1px) scale(0.985);
+  transition-duration: 140ms;
+}
+
+/* Slow, smooth 3D Flashcard Flip */
 .perspective-1000 {
-  perspective: 1000px;
+  perspective: 1100px;
 }
 
 .preserve-3d {
@@ -44,29 +99,106 @@
 }
 
 .flip-transition {
-  transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 780ms var(--ease-enter);
 }
 
-/* Gentle editorial breathing pulse for loading states */
+/* Slow, soothing ambient animations (deliberately unhurried) */
 @keyframes gentle-breathe {
   0%, 100% {
     opacity: 0.45;
   }
   50% {
-    opacity: 0.9;
+    opacity: 0.92;
+  }
+}
+
+@keyframes slow-drift-a {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0px) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(18px, 24px, 0px) rotate(8deg);
+  }
+}
+
+@keyframes slow-drift-b {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0px) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(-20px, 16px, 0px) rotate(-7deg);
+  }
+}
+
+@keyframes slow-sway {
+  0%, 100% {
+    transform: rotate(-2.5deg);
+  }
+  50% {
+    transform: rotate(2.5deg);
+  }
+}
+
+@keyframes pulse-soft-dot {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
   }
 }
 
 .animate-gentle-breathe {
-  animation: gentle-breathe 2.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  animation: gentle-breathe 3.8s var(--ease-enter) infinite;
+}
+
+.animate-slow-drift-a {
+  animation: slow-drift-a 18s ease-in-out infinite;
+}
+
+.animate-slow-drift-b {
+  animation: slow-drift-b 22s ease-in-out infinite;
+}
+
+.animate-slow-sway {
+  transform-origin: bottom center;
+  animation: slow-sway 7.5s ease-in-out infinite;
+}
+
+.animate-pulse-soft-dot {
+  animation: pulse-soft-dot 3.4s ease-in-out infinite;
+}
+
+[data-ambient-paused="true"] .animate-slow-drift-a,
+[data-ambient-paused="true"] .animate-slow-drift-b,
+[data-ambient-paused="true"] .animate-slow-sway,
+[data-ambient-paused="true"] .animate-pulse-soft-dot {
+  animation-play-state: paused;
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .btn-editorial,
+  .btn-editorial:hover,
+  .btn-editorial:active {
+    transform: none;
+    transition-duration: 1ms;
+  }
   .flip-transition {
     transition-duration: 1ms;
   }
-  .animate-gentle-breathe {
+  .animate-gentle-breathe,
+  .animate-slow-drift-a,
+  .animate-slow-drift-b,
+  .animate-slow-sway,
+  .animate-pulse-soft-dot {
     animation: none;
+  }
+  .animate-gentle-breathe {
     opacity: 0.85;
   }
 }

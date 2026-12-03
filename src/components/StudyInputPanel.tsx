@@ -32,7 +32,7 @@ const SUGGESTED_TOPICS = [
   'Mikroekonomi: Permintaan & Penawaran',
 ];
 
-const EASE_EDITORIAL = [0.22, 1, 0.36, 1] as const;
+const EASE_CALM = [0.22, 1, 0.36, 1] as const;
 
 export function StudyInputPanel({
   isLoading,
@@ -50,6 +50,7 @@ export function StudyInputPanel({
   const [formError, setFormError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const topicInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -113,6 +114,7 @@ export function StudyInputPanel({
       setFormError(
         'Ketik judul buku, bab materi, atau topik ujian dulu ya supaya aku bisa merangkumkannya.'
       );
+      topicInputRef.current?.focus();
       return;
     }
 
@@ -128,17 +130,17 @@ export function StudyInputPanel({
   return (
     <section
       aria-labelledby="study-input-heading"
-      className="bg-[#F3EFEA] border border-[#E5DFD5] rounded-xl p-5 sm:p-7"
+      className="bg-[#F8ECEF] border border-[#EAD8DD] rounded-xl p-6 sm:p-7"
     >
       <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-2 mb-4">
         <div>
           <h2
             id="study-input-heading"
-            className="font-serif text-2xl sm:text-[26px] font-medium text-[#2C2A29]"
+            className="font-serif text-2xl sm:text-[26px] font-medium text-[#2E2327]"
           >
             Mau Belajar Apa Hari Ini?
           </h2>
-          <p className="mt-1 text-sm text-[#6E6A63]">
+          <p className="mt-1 text-sm text-[#6E5B61]">
             Tulis judul buku referensi, nama bab, atau topik ujian apa saja—tanpa
             harus unggah file.
           </p>
@@ -148,7 +150,7 @@ export function StudyInputPanel({
             type="button"
             onClick={onLoadSamplePreview}
             disabled={isLoading}
-            className="self-start sm:self-auto text-xs font-medium text-[#4A6B5D] hover:text-[#3A564A] underline underline-offset-4 decoration-[#4A6B5D]/40 transition-colors duration-200 cursor-pointer whitespace-nowrap disabled:opacity-50"
+            className="self-start sm:self-auto text-xs font-medium text-[#B85D74] hover:text-[#A14D63] underline underline-offset-4 decoration-[#B85D74]/45 transition-colors duration-300 cursor-pointer whitespace-nowrap disabled:opacity-50"
           >
             Lihat contoh rangkuman
           </button>
@@ -161,26 +163,31 @@ export function StudyInputPanel({
           <div className="md:col-span-7">
             <label
               htmlFor="topic-input"
-              className="block text-xs font-medium text-[#6E6A63] mb-1.5"
+              className="block text-xs font-medium text-[#6E5B61] mb-1.5"
             >
               Judul buku, bab, atau topik ujian
             </label>
             <div className="relative">
               <Search
-                className="w-4 h-4 text-[#6E6A63] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                className="w-4 h-4 text-[#6E5B61] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                 aria-hidden="true"
               />
               <input
+                ref={topicInputRef}
                 id="topic-input"
                 type="text"
                 value={topic}
+                aria-invalid={Boolean(formError)}
+                aria-describedby={formError ? 'study-topic-error' : undefined}
                 onChange={(e) => {
                   setTopic(e.target.value);
                   if (formError) setFormError(null);
                 }}
                 disabled={isLoading}
                 placeholder="Ketik judul buku, bab materi, atau topik ujian..."
-                className="w-full bg-[#FAF8F5] border border-[#E5DFD5] rounded-lg pl-10 pr-4 py-3 text-[15px] text-[#2C2A29] placeholder:text-[#6E6A63]/70 focus:outline-none focus:border-[#4A6B5D] transition-colors duration-200 disabled:opacity-60"
+                className={`w-full bg-[#FFFBFB] border rounded-lg pl-10 pr-4 py-3 text-[15px] text-[#2E2327] placeholder:text-[#6E5B61]/70 focus:border-[#B85D74] transition-colors duration-300 disabled:opacity-60 ${
+                  formError ? 'border-[#C97A7E]' : 'border-[#EAD8DD]'
+                }`}
               />
             </div>
           </div>
@@ -189,7 +196,7 @@ export function StudyInputPanel({
           <div className="md:col-span-5">
             <label
               htmlFor="focus-input"
-              className="block text-xs font-medium text-[#6E6A63] mb-1.5"
+              className="block text-xs font-medium text-[#6E5B61] mb-1.5"
             >
               Fokus Pembahasan (opsional)
             </label>
@@ -200,15 +207,15 @@ export function StudyInputPanel({
               onChange={(e) => setFocus(e.target.value)}
               disabled={isLoading}
               placeholder="Misal: rumus penting, perbedaan konsep..."
-              className="w-full bg-[#FAF8F5] border border-[#E5DFD5] rounded-lg px-4 py-3 text-[15px] text-[#2C2A29] placeholder:text-[#6E6A63]/70 focus:outline-none focus:border-[#4A6B5D] transition-colors duration-200 disabled:opacity-60"
+              className="w-full bg-[#FFFBFB] border border-[#EAD8DD] rounded-lg px-4 py-3 text-[15px] text-[#2E2327] placeholder:text-[#6E5B61]/70 focus:border-[#B85D74] transition-colors duration-300 disabled:opacity-60"
             />
           </div>
         </div>
 
         {/* Starter suggestions as quiet inline clickable text links */}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-[#6E6A63]">
-          <span className="inline-flex items-center gap-1.5 text-[#6E6A63]">
-            <BookOpen className="w-3.5 h-3.5 text-[#4A6B5D]" aria-hidden="true" />
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-[#6E5B61]">
+          <span className="inline-flex items-center gap-1.5 text-[#6E5B61]">
+            <BookOpen className="w-3.5 h-3.5 text-[#B85D74]" aria-hidden="true" />
             <span>Contoh topik:</span>
           </span>
           {SUGGESTED_TOPICS.map((item, index) => (
@@ -220,12 +227,12 @@ export function StudyInputPanel({
                   if (formError) setFormError(null);
                 }}
                 disabled={isLoading}
-                className="text-[#2C2A29]/85 hover:text-[#4A6B5D] underline underline-offset-4 decoration-[#E5DFD5] hover:decoration-[#4A6B5D] transition-colors duration-200 cursor-pointer text-left"
+                className="text-[#2E2327]/85 hover:text-[#B85D74] underline underline-offset-4 decoration-[#EAD8DD] hover:decoration-[#B85D74] transition-colors duration-300 cursor-pointer text-left"
               >
                 {item}
               </button>
               {index < SUGGESTED_TOPICS.length - 1 && (
-                <span aria-hidden="true" className="hidden sm:inline text-[#E5DFD5]">
+                <span aria-hidden="true" className="hidden sm:inline text-[#EAD8DD]">
                   /
                 </span>
               )}
@@ -234,16 +241,16 @@ export function StudyInputPanel({
         </div>
 
         {/* Quiet Optional Notes Toggle */}
-        <div className="pt-1 border-t border-[#E5DFD5]/80">
+        <div className="pt-1 border-t border-[#EAD8DD]/80">
           <button
             type="button"
             onClick={() => setShowNotesPanel((prev) => !prev)}
             aria-expanded={showNotesPanel}
-            className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-[#6E6A63] hover:text-[#2C2A29] py-1.5 transition-colors duration-200 cursor-pointer"
+            className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-[#6E5B61] hover:text-[#2E2327] py-1.5 transition-colors duration-300 cursor-pointer"
           >
             <span>Punya catatan sendiri? Tempel atau unggah di sini</span>
             <ChevronDown
-              className={`w-4 h-4 transition-transform duration-300 ${
+              className={`w-4 h-4 transition-transform duration-500 ${
                 showNotesPanel ? 'rotate-180' : ''
               }`}
               aria-hidden="true"
@@ -256,14 +263,14 @@ export function StudyInputPanel({
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: 'auto' }}
                 exit={{ opacity: 0, height: 0 }}
-                transition={{ duration: 0.3, ease: EASE_EDITORIAL }}
+                transition={{ duration: 0.52, ease: EASE_CALM }}
                 className="overflow-hidden"
               >
                 <div className="pt-3 space-y-3">
                   <div>
                     <label
                       htmlFor="personal-notes-textarea"
-                      className="block text-xs font-medium text-[#6E6A63] mb-1.5"
+                      className="block text-xs font-medium text-[#6E5B61] mb-1.5"
                     >
                       Tempel catatan kuliah atau ringkasanmu (akan digabung
                       dengan referensi buku)
@@ -278,7 +285,7 @@ export function StudyInputPanel({
                       }}
                       disabled={isLoading}
                       placeholder="Tempel poin-poin catatan dosen atau bagian yang masih bikin bingung di sini..."
-                      className="w-full bg-[#FAF8F5] border border-[#E5DFD5] rounded-lg px-4 py-3 text-sm text-[#2C2A29] placeholder:text-[#6E6A63]/70 focus:outline-none focus:border-[#4A6B5D] transition-colors duration-200"
+                      className="w-full bg-[#FFFBFB] border border-[#EAD8DD] rounded-lg px-4 py-3 text-sm text-[#2E2327] placeholder:text-[#6E5B61]/70 focus:border-[#B85D74] transition-colors duration-300"
                     />
                   </div>
 
@@ -294,33 +301,33 @@ export function StudyInputPanel({
                       />
                       <label
                         htmlFor="notes-file-upload"
-                        className="inline-flex items-center gap-2 bg-[#FAF8F5] hover:bg-[#FAF8F5]/70 border border-[#E5DFD5] text-xs font-medium text-[#2C2A29] px-3.5 py-2 rounded-lg transition-colors duration-200 cursor-pointer whitespace-nowrap"
+                        className="btn-editorial inline-flex items-center justify-center gap-2 bg-[#FFFBFB] hover:bg-[#FDF7F8] border border-[#EAD8DD] text-xs font-medium text-[#2E2327] min-h-[44px] px-4 py-2.5 rounded-lg cursor-pointer whitespace-nowrap"
                       >
-                        <Upload className="w-3.5 h-3.5 text-[#4A6B5D]" aria-hidden="true" />
+                        <Upload className="w-3.5 h-3.5 text-[#B85D74]" aria-hidden="true" />
                         <span>Unggah file .txt atau .pdf</span>
                       </label>
 
                       {attachment && (
-                        <div className="inline-flex items-center gap-2 bg-[#FAF8F5] border border-[#4A6B5D]/40 text-xs text-[#2C2A29] px-3 py-1.5 rounded-lg">
+                        <div className="inline-flex items-center gap-2 bg-[#FFFBFB] border border-[#B85D74]/40 text-xs text-[#2E2327] min-h-[44px] pl-3 pr-1.5 rounded-lg">
                           <FileText
-                            className="w-3.5 h-3.5 text-[#4A6B5D]"
+                            className="w-3.5 h-3.5 text-[#B85D74] shrink-0"
                             aria-hidden="true"
                           />
-                          <span className="max-w-[200px] truncate">
+                          <span className="max-w-[180px] truncate">
                             {attachment.fileName}
                           </span>
                           <button
                             type="button"
                             onClick={handleClearAttachment}
                             aria-label={`Hapus file ${attachment.fileName}`}
-                            className="text-[#6E6A63] hover:text-[#C86D51] transition-colors cursor-pointer"
+                            className="inline-flex items-center justify-center min-w-[36px] min-h-[36px] text-[#6E5B61] hover:text-[#A14D63] rounded-md transition-colors cursor-pointer"
                           >
                             <X className="w-3.5 h-3.5" aria-hidden="true" />
                           </button>
                         </div>
                       )}
                     </div>
-                    <span className="text-xs text-[#6E6A63]">
+                    <span className="text-xs text-[#6E5B61]">
                       Maksimal 8 MB · .txt atau .pdf
                     </span>
                   </div>
@@ -332,8 +339,9 @@ export function StudyInputPanel({
 
         {formError && (
           <p
+            id="study-topic-error"
             role="alert"
-            className="text-sm text-[#C86D51] bg-[#FAF8F5] border border-[#C86D51]/40 rounded-lg px-4 py-2.5"
+            className="text-sm text-[#A14D63] bg-[#FFFBFB] border border-[#C97A7E]/50 rounded-lg px-4 py-2.5"
           >
             {formError}
           </p>
@@ -343,7 +351,7 @@ export function StudyInputPanel({
           <button
             type="submit"
             disabled={isLoading}
-            className="inline-flex items-center justify-center gap-2 bg-[#4A6B5D] hover:bg-[#3F5C50] disabled:opacity-60 text-[#FAF8F5] text-sm font-medium px-6 py-3 rounded-lg transition-colors duration-200 cursor-pointer whitespace-nowrap"
+            className="btn-editorial w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#B85D74] hover:bg-[#A14D63] disabled:opacity-60 text-[#FDF7F8] text-sm font-medium min-h-[44px] px-6 py-3 rounded-lg cursor-pointer whitespace-nowrap"
           >
             <span>
               {isLoading ? 'Lagi Menyiapkan Materi...' : 'Mulai Rangkum Materi'}
