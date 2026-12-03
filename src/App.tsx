@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { BookOpen, Layers, Pause, PenTool, Play } from 'lucide-react';
 import type {
+  InputWorkspaceMode,
+  LensImageAttachment,
+  LensSolution,
   NoteAttachment,
   StudyPackage,
   StudyTab,
@@ -14,6 +17,7 @@ import {
 } from './utils/studyLogic';
 import { postStudyApi } from './utils/apiClient';
 import { SAMPLE_STUDY_PACKAGE } from './data/sampleLesson';
+import { SAMPLE_LENS_SOLUTION } from './data/sampleLens';
 import { AmbientBlushBackdrop } from './components/AmbientBlushBackdrop';
 import { OnboardingCard } from './components/OnboardingCard';
 import { HeaderBar } from './components/HeaderBar';
@@ -22,6 +26,7 @@ import { StudyLoadingState } from './components/StudyLoadingState';
 import { LessonSummaryTab } from './components/LessonSummaryTab';
 import { FlashcardsTab } from './components/FlashcardsTab';
 import { PracticeQuizTab } from './components/PracticeQuizTab';
+import { LensSolutionView } from './components/LensSolutionView';
 import { EncouragementModal } from './components/EncouragementModal';
 
 const PROFILE_STORAGE_KEY = 'lembar_belajar_profile_v1';
@@ -56,10 +61,15 @@ export default function App() {
   const [isNoteModalOpen, setIsNoteModalOpen] = useState(false);
   const [isAmbientPaused, setIsAmbientPaused] = useState(false);
 
+  const [inputMode, setInputMode] = useState<InputWorkspaceMode>('materi');
   const [activeTab, setActiveTab] = useState<StudyTab>('materi');
   const [studyPackage, setStudyPackage] = useState<StudyPackage | null>(null);
   const [lessonKey, setLessonKey] = useState<string>('');
+  const [lensSolution, setLensSolution] = useState<LensSolution | null>(null);
+  const [lensKey, setLensKey] = useState<string>('');
+
   const [isLoading, setIsLoading] = useState(false);
+  const [loadingMode, setLoadingMode] = useState<'materi' | 'lensa'>('materi');
   const [loadingTopic, setLoadingTopic] = useState('');
   const [apiError, setApiError] = useState<string | null>(null);
   const [lastPayload, setLastPayload] = useState<{
@@ -68,6 +78,11 @@ export default function App() {
     notesText?: string;
     attachment?: NoteAttachment | null;
   } | null>(null);
+  const [lastLensPayload, setLastLensPayload] = useState<{
+    image: LensImageAttachment;
+    extraQuestion?: string;
+  } | null>(null);
+  const [lastRequestType, setLastRequestType] = useState<'materi' | 'lensa'>('materi');
 
   useEffect(() => {
     if (profile) {
@@ -91,8 +106,11 @@ export default function App() {
     notesText?: string;
     attachment?: NoteAttachment | null;
   }) => {
+    setInputMode('materi');
+    setLastRequestType('materi');
     setLastPayload(payload);
     setIsLoading(true);
+    setLoadingMode('materi');
     setApiError(null);
     setLoadingTopic(payload.topic || payload.attachment?.fileName || '');
 
@@ -112,6 +130,7 @@ export default function App() {
         );
       }
 
+      setLensSolution(null);
       setStudyPackage(data);
       setLessonKey(`${data.title}-${Date.now()}`);
       setActiveTab('materi');
@@ -126,11 +145,60 @@ export default function App() {
     }
   };
 
+  const handleSolveLens = async (payload: {
+    image: LensImageAttachment;
+    extraQuestion?: string;
+  }) => {
+    setLastRequestType('lensa');
+    setLastLensPayload(payload);
+    setIsLoading(true);
+    setLoadingMode('lensa');
+    setApiError(null);
+    setLoadingTopic(payload.image.fileName);
+
+    try {
+      const data = await postStudyApi<LensSolution>('/api/study/lens', {
+        imageBase64: payload.image.base64Data,
+        imageMimeType: payload.image.mimeType,
+        extraQuestion: payload.extraQuestion,
+      });
+
+      if (!data.finalAnswer || !Array.isArray(data.steps)) {
+        throw new Error(
+          'Maaf, soal di foto belum berhasil terbaca. Coba ambil ulang agar lebih jelas ya.'
+        );
+      }
+
+      setStudyPackage(null);
+      setLensSolution({
+        ...data,
+        imagePreviewUrl: payload.image.previewDataUrl,
+      });
+      setLensKey(`lens-${Date.now()}`);
+    } catch (err) {
+      setApiError(
+        err instanceof Error
+          ? err.message
+          : 'Terjadi gangguan jaringan saat membaca foto soal.'
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const handleLoadSamplePreview = () => {
     setApiError(null);
+    setLensSolution(null);
     setStudyPackage(SAMPLE_STUDY_PACKAGE);
     setLessonKey(`sample-${Date.now()}`);
     setActiveTab('materi');
+  };
+
+  const handleLoadSampleLens = () => {
+    setApiError(null);
+    setStudyPackage(null);
+    setLensSolution(SAMPLE_LENS_SOLUTION);
+    setLensKey(`sample-lens-${Date.now()}`);
   };
 
   if (!profile || isEditingProfile) {
@@ -175,10 +243,15 @@ export default function App() {
             transition={{ duration: 0.65, ease: EASE_CALM }}
           >
             <StudyInputPanel
+              mode={inputMode}
+              onModeChange={setInputMode}
               isLoading={isLoading}
               onGenerate={handleGenerateStudy}
+              onSolveLens={handleSolveLens}
               onLoadSamplePreview={handleLoadSamplePreview}
+              onLoadSampleLens={handleLoadSampleLens}
               hasActiveLesson={Boolean(studyPackage)}
+              hasActiveLens={Boolean(lensSolution)}
             />
           </motion.div>
 
@@ -197,17 +270,25 @@ export default function App() {
                   Sebentar, ada kendala kecil:
                 </p>
                 <p className="mt-1 leading-relaxed">{apiError}</p>
-                {lastPayload && !isLoading && (
-                  <div className="mt-4">
-                    <button
-                      type="button"
-                      onClick={() => handleGenerateStudy(lastPayload)}
-                      className="btn-editorial inline-flex items-center justify-center gap-2 bg-[#FFFBFB] hover:bg-[#FDF7F8] border border-[#EAD8DD] text-xs font-medium text-[#2E2327] min-h-[44px] px-4 py-2.5 rounded-lg cursor-pointer"
-                    >
-                      <span>Coba Lagi</span>
-                    </button>
-                  </div>
-                )}
+                {((lastRequestType === 'materi' && lastPayload) ||
+                  (lastRequestType === 'lensa' && lastLensPayload)) &&
+                  !isLoading && (
+                    <div className="mt-4">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (lastRequestType === 'lensa' && lastLensPayload) {
+                            void handleSolveLens(lastLensPayload);
+                          } else if (lastPayload) {
+                            void handleGenerateStudy(lastPayload);
+                          }
+                        }}
+                        className="btn-editorial inline-flex items-center justify-center gap-2 bg-[#FFFBFB] hover:bg-[#FDF7F8] border border-[#EAD8DD] text-xs font-medium text-[#2E2327] min-h-[44px] px-4 py-2.5 rounded-lg cursor-pointer"
+                      >
+                        <span>Coba Lagi</span>
+                      </button>
+                    </div>
+                  )}
               </motion.div>
             )}
           </AnimatePresence>
@@ -215,7 +296,26 @@ export default function App() {
           {/* Loading or Active Study Workspace */}
           <AnimatePresence mode="wait">
             {isLoading ? (
-              <StudyLoadingState key="loading-state" topic={loadingTopic} />
+              <StudyLoadingState
+                key="loading-state"
+                topic={loadingTopic}
+                mode={loadingMode}
+              />
+            ) : lensSolution ? (
+              <motion.div
+                key={lensKey}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 8 }}
+                transition={{ duration: 0.6, ease: EASE_CALM }}
+              >
+                <LensSolutionView
+                  solution={lensSolution}
+                  onPracticeTopic={(suggestedTopic) =>
+                    void handleGenerateStudy({ topic: suggestedTopic })
+                  }
+                />
+              </motion.div>
             ) : studyPackage ? (
               <motion.div
                 key={lessonKey}
@@ -356,9 +456,9 @@ export default function App() {
                   Meja belajarmu siap menemani
                 </h3>
                 <p className="text-sm text-[#6E5B61] max-w-md mx-auto leading-relaxed">
-                  Ketik judul buku atau bab apa pun di atas untuk mulai membaca
-                  ringkasan yang gampang dicerna, berlatih kartu hafalan, dan
-                  mengerjakan latihan soal.
+                  {inputMode === 'lensa'
+                    ? 'Ambil foto soal atau tempel tangkapan layar di atas untuk mendapat jawaban lengkap beserta alur logika yang mudah dipahami.'
+                    : 'Ketik judul buku atau bab apa pun di atas untuk mulai membaca ringkasan yang gampang dicerna, berlatih kartu hafalan, dan mengerjakan latihan soal.'}
                 </p>
               </motion.div>
             )}

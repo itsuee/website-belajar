@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { CheckCircle2, HelpCircle, MessageCircle, Send } from 'lucide-react';
 import type { QuizQuestion } from '../types/study';
 import { postStudyApi } from '../utils/apiClient';
+import { MathText } from './MathText';
 
 interface PracticeQuizTabProps {
   topic: string;
@@ -218,7 +219,7 @@ export function PracticeQuizTab({
               </div>
 
               <h3 className="text-[15.5px] sm:text-base font-medium text-[#2E2327] leading-relaxed">
-                {q.question}
+                <MathText text={q.question} />
               </h3>
 
               {/* Multiple Choice Options */}
@@ -253,7 +254,9 @@ export function PracticeQuizTab({
                         <span className="font-mono text-xs font-semibold mt-0.5 text-[#6E5B61] shrink-0">
                           {String.fromCharCode(65 + optIdx)}.
                         </span>
-                        <span className="leading-relaxed flex-1">{opt}</span>
+                        <span className="leading-relaxed flex-1">
+                          <MathText text={opt} />
+                        </span>
                         {hasMcqAnswered && isCorrectOption && (
                           <CheckCircle2
                             className="w-4 h-4 text-[#4F7365] shrink-0 mt-0.5"
@@ -372,13 +375,13 @@ export function PracticeQuizTab({
                               </span>
                             </div>
                             <p className="text-sm text-[#2E2327] leading-relaxed">
-                              {shortFeedback?.supportiveFeedback}
+                              <MathText text={shortFeedback?.supportiveFeedback ?? ''} />
                             </p>
                           </div>
                         )}
 
                         <p className="text-sm leading-relaxed text-[#2E2327]">
-                          {q.explanation}
+                          <MathText text={q.explanation} />
                         </p>
 
                         {q.type === 'short' && q.sampleAnswer && (
@@ -386,7 +389,7 @@ export function PracticeQuizTab({
                             <span className="font-medium text-[#2E2327]">
                               Gambaran jawaban ringkas:{' '}
                             </span>
-                            {q.sampleAnswer}
+                            <MathText text={q.sampleAnswer} />
                           </p>
                         )}
 
@@ -427,7 +430,9 @@ export function PracticeQuizTab({
                                 <p className="text-xs font-semibold text-[#B85D74] mb-1">
                                   Versi paling simpelnya:
                                 </p>
-                                <p>{simplified}</p>
+                                <p>
+                                  <MathText text={simplified} />
+                                </p>
                               </div>
                             </motion.div>
                           )}

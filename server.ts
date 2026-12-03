@@ -67,7 +67,7 @@ ATURAN BAHASA & PEDAGOGI (WAJIB DITAATI):
 3. Pengetahuan Referensi Buku Teks Universal: Tarik pengetahuan yang akurat dan terstruktur dari buku teks standar dan referensi akademik mapan sesuai judul buku, bab, atau topik yang diminta (misalnya Biologi Campbell, Akuntansi Kieso/Weygandt, Hukum Perdata Subekti, Ekonomi Mankiw, Psikologi Wade & Tavris, Fisika Halliday-Resnick, dll.), lalu uraikan menjadi pelajaran yang gampang dicerna.
 4. Jika pengguna melampirkan catatan pribadi atau file materi, gabungkan dan sederhanakan catatan tersebut bersama konteks buku referensi yang akurat.
 5. Nada bicaramu harus selalu menenangkan, menyemangati, dan tidak pernah menggurui atau meremehkan.
-6. Jangan pernah menambahkan ikon emoji robot, bintang/kilau berlebihan, atau format markdown rumit di dalam field JSON polos—tulis teks yang bersih dan enak dibaca.`;
+6. Jangan pernah menambahkan ikon emoji robot, bintang/kilau berlebihan, atau format markdown rumit (seperti heading # atau tabel markdown) di dalam field JSON polos—tulis teks yang bersih dan enak dibaca. Khusus untuk rumus matematika, fisika, atau kimia (pecahan, pangkat, akar, reaksi), boleh gunakan notasi LaTeX singkat dengan pembatas '$...$' atau '$$...$$' agar tampil rapi.`;
 
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -601,6 +601,209 @@ async function startServer() {
       res.json(data);
     } catch (err) {
       const { status, message } = logRouteError('/api/study/evaluate-short', err);
+      res.status(status).json({ error: message });
+    }
+  });
+
+  const lensSolutionSchema = {
+    type: Type.OBJECT,
+    properties: {
+      subjectTag: {
+        type: Type.STRING,
+        description:
+          'Bidang ilmu dan subtopik singkat, misal: "Matematika · Integral Tentu" atau "Fisika · Hukum Newton".',
+      },
+      recognizedQuestion: {
+        type: Type.STRING,
+        description:
+          'Salinan teks atau deskripsi lengkap soal yang terbaca dari foto. Gunakan $...$ jika ada rumus atau simbol matematika/kimia.',
+      },
+      finalAnswer: {
+        type: Type.STRING,
+        description:
+          'Jawaban akhir yang tegas, jelas, dan langsung menjawab pertanyaan di foto (lengkap dengan satuannya jika hitungan). Gunakan $...$ jika mengandung rumus/pecahan.',
+      },
+      bigPictureLogic: {
+        type: Type.STRING,
+        description:
+          'Inti logika berpikir (2-3 kalimat hangat) SEBELUM mulai menghitung atau menjawab: kenapa soal ini diselesaikan dengan cara ini dan bagaimana pola pikirnya supaya mudah dicerna.',
+      },
+      steps: {
+        type: Type.ARRAY,
+        description:
+          '3 sampai 5 langkah pengerjaan urut dari awal sampai ketemu jawaban akhir.',
+        items: {
+          type: Type.OBJECT,
+          properties: {
+            id: { type: Type.STRING },
+            stepTitle: {
+              type: Type.STRING,
+              description:
+                'Judul singkat langkah, misal: "Langkah 1: Kenali dulu informasi yang ada".',
+            },
+            formulaOrWork: {
+              type: Type.STRING,
+              description:
+                'Rumus atau coretan hitungan bersih pada langkah ini (boleh pakai $$...$$ atau $...$). Kosongkan jika soal konseptual non-hitungan.',
+            },
+            whyThisStep: {
+              type: Type.STRING,
+              description:
+                'Penjelasan logika di balik langkah ini ("kenapa langkah ini dilakukan?") dengan bahasa obrolan sehari-hari yang gampang masuk ke pikiran.',
+            },
+          },
+          required: ['id', 'stepTitle', 'whyThisStep'],
+        },
+      },
+      everydayAnalogy: {
+        type: Type.STRING,
+        description:
+          'Analogi kehidupan sehari-hari atau trik membayangkan konsep soal ini agar tidak sekadar hafal rumus.',
+      },
+      commonMistake: {
+        type: Type.STRING,
+        description:
+          'Satu pengingat lembut tentang kesalahan atau jebakan kecil yang sering terjadi saat mengerjakan soal seperti ini.',
+      },
+      studyTopicSuggestion: {
+        type: Type.STRING,
+        description:
+          'Judul topik singkat (3-6 kata) jika pengguna ingin membuat ringkasan & latihan soal lanjutan tentang materi ini.',
+      },
+    },
+    required: [
+      'subjectTag',
+      'recognizedQuestion',
+      'finalAnswer',
+      'bigPictureLogic',
+      'steps',
+      'everydayAnalogy',
+      'commonMistake',
+      'studyTopicSuggestion',
+    ],
+  };
+
+  app.post('/api/study/lens', async (req: Request, res: Response) => {
+    try {
+      const { imageBase64, imageMimeType, extraQuestion } = req.body as {
+        imageBase64?: string;
+        imageMimeType?: string;
+        extraQuestion?: string;
+      };
+
+      if (!imageBase64 || !imageMimeType) {
+        res.status(400).json({
+          error: 'Kirimkan foto atau tangkapan layar soal terlebih dahulu ya.',
+        });
+        return;
+      }
+
+      if (!imageMimeType.toLowerCase().startsWith('image/')) {
+        res.status(400).json({
+          error: 'Format yang diunggah harus berupa gambar (JPG, PNG, atau WebP) ya.',
+        });
+        return;
+      }
+
+      const ai = getGeminiClient();
+      const cleanExtra = (extraQuestion ?? '').trim();
+
+      const promptLines = [
+        'Tolong baca soal atau materi yang terlihat di gambar terlampir seperti fitur Google Lens untuk belajar.',
+        'Tugasmu:',
+        '1. Baca dan tuliskan ulang soal yang terlihat di foto seakurat mungkin.',
+        '2. TETAP BERIKAN JAWABAN AKHIRNYA secara jelas dan akurat.',
+        '3. Fokus utamamu adalah menjelaskan LOGIKA BERPIKIR yang benar-benar bisa dicerna di pikiran—bukan sekadar melempar rumus atau angka tiba-tiba.',
+        '4. Pada setiap langkah pengerjaan, jelaskan "kenapa kita melakukan langkah ini?" (misalnya kenapa ruas dipindah, kenapa rumus itu yang dipilih, atau logika fisik/kimia/ekonominya).',
+        '5. Jika gambar tampak buram atau ada bagian terpotong, tetap jelaskan apa yang terbaca dengan jujur dan beri tahu bagian mana yang kurang jelas.',
+        cleanExtra
+          ? `Catatan / pertanyaan tambahan dari pengguna tentang foto ini: "${cleanExtra}"`
+          : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const response = await generateContentResilient(ai, {
+        contents: {
+          parts: [
+            {
+              inlineData: {
+                mimeType: imageMimeType,
+                data: imageBase64,
+              },
+            },
+            { text: promptLines },
+          ],
+        },
+        systemInstruction: PEDAGOGY_SYSTEM_INSTRUCTION,
+        responseSchema: lensSolutionSchema,
+        requireMultimodalFile: true,
+      });
+
+      const data = safeParseJson<Record<string, unknown>>(
+        response.text,
+        'Gagal membaca soal dari gambar.'
+      );
+      res.json(data);
+    } catch (err) {
+      const { status, message } = logRouteError('/api/study/lens', err);
+      res.status(status).json({ error: message });
+    }
+  });
+
+  app.post('/api/study/lens-clarify', async (req: Request, res: Response) => {
+    try {
+      const { recognizedQuestion, stepTitle, currentLogic, userConfusion } =
+        req.body as {
+          recognizedQuestion?: string;
+          stepTitle?: string;
+          currentLogic?: string;
+          userConfusion?: string;
+        };
+
+      if (!recognizedQuestion || !currentLogic) {
+        res.status(400).json({
+          error: 'Informasi langkah yang ingin diperjelas belum lengkap.',
+        });
+        return;
+      }
+
+      const ai = getGeminiClient();
+      const prompt = [
+        `Soal yang sedang dibahas: "${recognizedQuestion}"`,
+        stepTitle ? `Bagian langkah: "${stepTitle}"` : '',
+        `Penjelasan logika sebelumnya: "${currentLogic}"`,
+        userConfusion?.trim()
+          ? `Bagian yang masih bikin bingung: "${userConfusion.trim()}"`
+          : '',
+        'Tolong jelaskan ulang logika bagian ini JAUH LEBIH PELAN dan mudah dicerna di pikiran—seolah lagi membimbing satu per satu tanpa melompat satu langkah pun.',
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const response = await generateContentResilient(ai, {
+        contents: prompt,
+        systemInstruction: PEDAGOGY_SYSTEM_INSTRUCTION,
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            clearerLogic: {
+              type: Type.STRING,
+              description:
+                'Penjelasan logika super pelan dan jernih (3-5 kalimat) yang langsung mengklik di pikiran.',
+            },
+          },
+          required: ['clearerLogic'],
+        },
+      });
+
+      const data = safeParseJson<{ clearerLogic: string }>(
+        response.text,
+        'Gagal menyederhanakan logika langkah ini.'
+      );
+      res.json(data);
+    } catch (err) {
+      const { status, message } = logRouteError('/api/study/lens-clarify', err);
       res.status(status).json({ error: message });
     }
   });

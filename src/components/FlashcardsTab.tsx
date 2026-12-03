@@ -8,6 +8,7 @@ import {
   markFlashcardDoubtful,
   markFlashcardMastered,
 } from '../utils/studyLogic';
+import { MathText } from './MathText';
 
 interface FlashcardsTabProps {
   cards: FlashcardItem[];
@@ -128,11 +129,15 @@ export function FlashcardsTab({ cards, lessonKey }: FlashcardsTabProps) {
                   </div>
 
                   <p className="font-serif text-xl sm:text-2xl text-[#2E2327] leading-snug text-center my-auto px-2">
-                    {currentCard.front}
+                    <MathText text={currentCard.front} />
                   </p>
 
                   <div className="text-center text-xs text-[#6E5B61] min-h-[18px]">
-                    {currentCard.hint ? `Petunjuk: ${currentCard.hint}` : ''}
+                    {currentCard.hint ? (
+                      <MathText text={`Petunjuk: ${currentCard.hint}`} />
+                    ) : (
+                      ''
+                    )}
                   </div>
                 </div>
 
@@ -146,7 +151,7 @@ export function FlashcardsTab({ cards, lessonKey }: FlashcardsTabProps) {
                   </div>
 
                   <p className="text-base sm:text-lg text-[#2E2327] leading-relaxed text-center my-auto px-2">
-                    {currentCard.back}
+                    <MathText text={currentCard.back} />
                   </p>
 
                   <div className="text-center text-xs text-[#6E5B61]">

@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { BookMarked, Lightbulb, RefreshCw } from 'lucide-react';
 import type { StudyPackage } from '../types/study';
 import { postStudyApi } from '../utils/apiClient';
+import { MathText } from './MathText';
 
 interface LessonSummaryTabProps {
   studyPackage: StudyPackage;
@@ -103,7 +104,9 @@ export function LessonSummaryTab({ studyPackage }: LessonSummaryTabProps) {
 
               <div className="max-w-prose space-y-3 text-[15px] sm:text-[15.5px] leading-[1.75] text-[#2E2327]">
                 {section.paragraphs.map((para, idx) => (
-                  <p key={idx}>{para}</p>
+                  <p key={idx}>
+                    <MathText text={para} />
+                  </p>
                 ))}
               </div>
 
@@ -115,7 +118,7 @@ export function LessonSummaryTab({ studyPackage }: LessonSummaryTabProps) {
                     <span>Analogi Sehari-hari</span>
                   </div>
                   <p className="text-[14.5px] leading-relaxed text-[#2E2327]">
-                    {section.analogy}
+                    <MathText text={section.analogy} />
                   </p>
                 </div>
               )}
@@ -125,7 +128,7 @@ export function LessonSummaryTab({ studyPackage }: LessonSummaryTabProps) {
                   <span className="font-semibold text-[#2E2327]">
                     Intinya:{' '}
                   </span>
-                  {section.keyTakeaway}
+                  <MathText text={section.keyTakeaway} />
                 </p>
               )}
 
@@ -176,7 +179,7 @@ export function LessonSummaryTab({ studyPackage }: LessonSummaryTabProps) {
                         {extra.analogyTitle}
                       </p>
                       <p className="text-[14.5px] leading-relaxed text-[#2E2327]">
-                        {extra.analogyText}
+                        <MathText text={extra.analogyText} />
                       </p>
                     </div>
                   </motion.div>
@@ -214,7 +217,9 @@ export function LessonSummaryTab({ studyPackage }: LessonSummaryTabProps) {
                 >
                   {String(index + 1).padStart(2, '0')}.
                 </span>
-                <span>{point}</span>
+                <span>
+                  <MathText text={point} />
+                </span>
               </li>
             ))}
           </ul>

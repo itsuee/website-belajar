@@ -60,3 +60,31 @@ export interface NoteAttachment {
   textContent?: string;
   base64Data?: string;
 }
+
+export type InputWorkspaceMode = 'materi' | 'lensa';
+
+export interface LensImageAttachment {
+  fileName: string;
+  mimeType: string;
+  base64Data: string;
+  previewDataUrl: string;
+}
+
+export interface LensStep {
+  id: string;
+  stepTitle: string;
+  formulaOrWork?: string;
+  whyThisStep: string;
+}
+
+export interface LensSolution {
+  subjectTag: string;
+  recognizedQuestion: string;
+  finalAnswer: string;
+  bigPictureLogic: string;
+  steps: LensStep[];
+  everydayAnalogy: string;
+  commonMistake: string;
+  studyTopicSuggestion: string;
+  imagePreviewUrl?: string;
+}
